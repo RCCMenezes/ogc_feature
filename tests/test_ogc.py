@@ -1,3 +1,6 @@
+import ssl
+from urllib.error import URLError
+
 import pytest
 
 from ogc_locator import ogc
@@ -51,3 +54,16 @@ def test_capabilities_explains_non_xml_response(monkeypatch):
     monkeypatch.setattr(ogc, "fetch_bytes", lambda url, timeout=25: b'{"result": {}}')
     with pytest.raises(ValueError, match="catálogo"):
         ogc.inspect_service_capabilities("https://example.test/search")
+
+
+def test_invalid_certificate_is_refused(monkeypatch):
+    calls = []
+
+    def fake_urlopen(request, timeout, context):
+        calls.append(context.verify_mode)
+        raise URLError(ssl.SSLCertVerificationError("certificado expirado"))
+
+    monkeypatch.setattr(ogc, "urlopen", fake_urlopen)
+    with pytest.raises(ValueError, match="certificado"):
+        ogc.fetch_bytes("https://example.org/wms")
+    assert calls == [ssl.CERT_REQUIRED]

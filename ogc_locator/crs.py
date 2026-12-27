@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Iterable
 
 
@@ -123,7 +125,9 @@ def detect_crs_candidates(x: float, y: float, context: str | None = None) -> lis
             )
         )
 
-    if 1_300_000 <= x <= 2_000_000 and 7_000_000 <= y <= 9_200_000:
+    # Zonas CC42 a CC50: a ordenada na latitude central e 1 200 000 m na CC42 e sobe 1 000 000 m por zona.
+    cc_zone = 41 + round((y - 200_000) / 1_000_000)
+    if 1_100_000 <= x <= 2_300_000 and 42 <= cc_zone <= 50 and abs(y - 200_000 - (cc_zone - 41) * 1_000_000) <= 250_000:
         confidence = 0.62
         reason = "Os valores encaixam em coordenadas France Conic Conformal."
         if context_key == "france":
@@ -131,7 +135,7 @@ def detect_crs_candidates(x: float, y: float, context: str | None = None) -> lis
             reason = "Os valores e o contexto Franca apontam para uma zona France Conic Conformal."
         candidates.append(
             CrsCandidate(
-                crs="http://www.opengis.net/def/crs/EPSG/0/3948",
+                crs=f"http://www.opengis.net/def/crs/EPSG/0/{3900 + cc_zone}",
                 confidence=confidence,
                 reason=reason,
             )
@@ -150,7 +154,7 @@ def detect_crs_candidates(x: float, y: float, context: str | None = None) -> lis
             confidence = 0.55
             reason = "Os valores encaixam em coordenadas UTM no hemisferio norte."
             if context_key in {"portugal", "spain", "france"} and epsg.startswith("258"):
-                confidence = 0.68
+                confidence = 0.8
                 reason = "Os valores e o contexto regional apontam para UTM ETRS89."
             candidates.append(
                 CrsCandidate(
@@ -190,7 +194,13 @@ def choose_source_crs(
     y: float,
     explicit_crs: str | None,
     context: str | None = None,
+    area: list[float] | None = None,
 ) -> tuple[str, list[CrsCandidate]]:
+    """Escolhe o CRS de origem.
+
+    `area` e a bbox (oeste, sul, leste, norte) do local indicado em `context`. Com ela, so
+    sao aceites os CRS que colocam o ponto dentro do local.
+    """
     if explicit_crs:
         crs = normalize_crs(explicit_crs)
         return crs, [CrsCandidate(crs=crs, confidence=1.0, reason="CRS indicado pelo utilizador.")]
@@ -204,23 +214,87 @@ def choose_source_crs(
             )
         ]
 
+    is_projected = abs(x) > 180 or abs(y) > 90
+    if area and is_projected:
+        in_area = detect_crs_in_area(x, y, area)
+        if in_area and not has_distant_rivals(x, y, in_area):
+            return in_area[0].crs, in_area
+
     candidates = detect_crs_candidates(x, y, context)
     if not candidates:
-        raise ValueError("Nao foi possivel inferir o CRS. Indique --source-crs.")
+        raise ValueError("Nao foi possivel identificar o CRS. Indique o CRS de origem.")
+
+    known_country = normalize_context(context) in {"portugal", "spain", "france"}
+    could_be_utm = 100_000 <= x <= 900_000 and 0 <= y <= 10_000_000
+    guessed_web_mercator = candidates[0].crs.endswith("/3857") and (
+        area is not None or (could_be_utm and not known_country)
+    )
+    if is_projected and (guessed_web_mercator or has_distant_rivals(x, y, candidates)):
+        raise ValueError(
+            "Nao foi possivel saber o CRS: estas coordenadas servem em varios sistemas (por exemplo, em varios "
+            "fusos UTM) ou nao caem no local indicado. Indique a cidade ou escolha o CRS de origem."
+        )
 
     return candidates[0].crs, candidates
 
 
-def transform_point(x: float, y: float, source_crs: str, target_crs: str) -> tuple[float, float]:
+def detect_crs_in_area(x: float, y: float, area: list[float], limit: int = 6) -> list[CrsCandidate]:
+    """CRS da base EPSG que colocam o ponto dentro da area, do mais para o menos indicado."""
+    west, south, east, north = area
+    pad = 0.1
+    found: list[CrsCandidate] = []
+    suggestions = suggest_crs_for_area(west, south, east, north, limit=1000)
+    for suggestion in sorted(suggestions, key=lambda item: not is_current_crs(item.name)):
+        try:
+            lon, lat = transform_point(x, y, suggestion.crs, CRS84_URI)
+        except Exception:
+            continue
+        if west - pad <= lon <= east + pad and south - pad <= lat <= north + pad:
+            found.append(
+                CrsCandidate(
+                    crs=suggestion.crs,
+                    confidence=0.6 if found else 0.95,
+                    reason=f"{suggestion.name}: coloca o ponto dentro do local indicado.",
+                )
+            )
+    if found and has_distant_rivals(x, y, [CrsCandidate(item.crs, 1.0, item.reason) for item in found]):
+        return [CrsCandidate(item.crs, 0.5, item.reason) for item in found]
+    return found[:limit]
+
+
+def is_current_crs(name: str) -> bool:
+    """Datum em uso e eixos na ordem habitual (os nomes com «N-E» trocam os eixos)."""
+    current = ("ETRS89 /", "SIRGAS 2000 /", "RGF93 v1 /", "NAD83(2011) /", "JGD2011 /", "GDA2020 /", "WGS 84 /")
+    return name.startswith(current) and "N-E" not in name
+
+
+def has_distant_rivals(x: float, y: float, candidates: list[CrsCandidate], tolerance: float = 0.5) -> bool:
+    """Indica se ha outro CRS com a mesma confianca que poe o ponto noutro sitio (tolerancia em graus)."""
+    lon, lat = transform_point(x, y, candidates[0].crs, CRS84_URI)
+    for rival in candidates[1:]:
+        if rival.confidence < candidates[0].confidence:
+            continue
+        rival_lon, rival_lat = transform_point(x, y, rival.crs, CRS84_URI)
+        if abs(rival_lon - lon) > tolerance or abs(rival_lat - lat) > tolerance:
+            return True
+    return False
+
+
+@lru_cache(maxsize=512)
+def get_transformer(source: str, target: str):
     try:
         from pyproj import Transformer
     except ImportError as exc:
         raise RuntimeError("Instale pyproj para converter coordenadas: pip install pyproj") from exc
 
-    source = to_pyproj_crs(source_crs)
-    target = to_pyproj_crs(target_crs)
-    transformer = Transformer.from_crs(source, target, always_xy=True)
-    return transformer.transform(x, y)
+    return Transformer.from_crs(source, target, always_xy=True)
+
+
+def transform_point(x: float, y: float, source_crs: str, target_crs: str) -> tuple[float, float]:
+    result = get_transformer(to_pyproj_crs(source_crs), to_pyproj_crs(target_crs)).transform(x, y)
+    if not all(math.isfinite(value) for value in result):
+        raise ValueError(f"As coordenadas {x}, {y} estao fora do dominio do CRS indicado.")
+    return result
 
 
 def candidates_to_dict(candidates: Iterable[CrsCandidate]) -> list[dict[str, object]]:

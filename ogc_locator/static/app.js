@@ -18,10 +18,10 @@ const convertFile = document.querySelector("#convert-file");
 const convertCsv = document.querySelector("#convert-csv");
 let currentPlace = null;
 
-const map = L.map("map", { zoomControl: true, attributionControl: false }).setView([38.7223, -9.1393], 13);
+const map = L.map("map", { zoomControl: true, attributionControl: true }).setView([38.7223, -9.1393], 13);
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
   maxZoom: 19,
-  attribution: ""
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
 }).addTo(map);
 let marker = L.marker([38.7223, -9.1393]).addTo(map);
 let serviceMapLayer = null;
@@ -401,7 +401,7 @@ function renderResult(payload) {
     ? `${preferred.code} sugerido`
     : `${compactCrs(payload.crs_detection.selected)} entrada`;
   converted.textContent = `${formatNumber(payload.conversion.x)}, ${formatNumber(payload.conversion.y)}`;
-  place.textContent = payload.place?.display_name || "Sem lugar encontrado";
+  place.textContent = payload.place?.display_name || payload.place_error || "Sem lugar encontrado";
   jsonPanel.textContent = JSON.stringify(payload, null, 2);
 
   if (Number.isFinite(payload.wgs84?.lat) && Number.isFinite(payload.wgs84?.lon)) {
@@ -1111,10 +1111,10 @@ function resultMarkup(payload) {
 }
 
 function makePreviewMap(id) {
-  const previewMap = L.map(id, { zoomControl: true, attributionControl: false }).setView([38.7223, -9.1393], 6);
+  const previewMap = L.map(id, { zoomControl: true, attributionControl: true }).setView([38.7223, -9.1393], 6);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
-    attribution: ""
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
   }).addTo(previewMap);
   return previewMap;
 }

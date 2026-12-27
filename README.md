@@ -92,12 +92,19 @@ Depois da instalação ficam também disponíveis `ogc-locator`, `ogc-locator-we
   - `EPSG:3763` para PT-TM06/ETRS89.
   - `EPSG:3857` para Web Mercator.
   - `EPSG:2154` para Lambert-93.
+  - `EPSG:3942` a `EPSG:3950` para as zonas CC de França.
   - `EPSG:25829`, `EPSG:25830`, `EPSG:32629` e `EPSG:32630` para UTM.
+- Se for indicado um local em `--context`, o programa procura-o no Nominatim e só aceita os CRS que colocam o ponto dentro dele. Resulta em qualquer país.
+- As coordenadas UTM repetem-se em todos os fusos. Se não for possível saber o fuso, o programa pede a cidade ou o CRS, em vez de adivinhar.
 - A conversão usa a biblioteca PROJ, através de `pyproj`.
 - O lugar é obtido no Nominatim, depois de converter para WGS 84.
 - Se for indicado um serviço OGC API Features, o programa chama `/collections/{collection}/items` com `bbox`, `bbox-crs` e `limit`.
 
 Nem sempre é possível identificar o CRS a partir de dois números. As coordenadas planas precisam normalmente de contexto: país, zona UTM, metadados ou CRS declarado. Por isso, a deteção devolve uma confiança e uma lista de candidatos.
+
+### Ficheiros CSV
+
+O programa reconhece o separador (vírgula, ponto e vírgula ou tabulação), a vírgula decimal e a codificação do Excel (Windows-1252), e grava o resultado no mesmo formato. As linhas sem coordenadas válidas ficam no ficheiro com as colunas convertidas vazias, e os números dessas linhas aparecem em `skipped_lines`.
 
 ## Standards usados
 
@@ -108,7 +115,8 @@ Nem sempre é possível identificar o CRS a partir de dois números. As coordena
 ## Limitações
 
 - É preciso ligação à Internet para os mapas, a procura de lugares e as pesquisas.
-- A aplicação não tem autenticação e a página principal pode ler e gravar ficheiros no computador onde corre. Foi feita para uso local e não deve ser exposta na Internet.
+- A aplicação não tem autenticação e a página principal pode ler e gravar ficheiros no computador onde corre. Recusa pedidos feitos por outros sites, mas foi feita para uso local e não deve ser exposta na Internet.
+- Os serviços com certificado de segurança inválido são recusados.
 - Os serviços públicos usados têm limites de utilização, como a [política do Nominatim](https://operations.osmfoundation.org/policies/nominatim/).
 
 ## Testes

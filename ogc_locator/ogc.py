@@ -8,6 +8,8 @@ from urllib.parse import parse_qs, urlencode, urljoin, urlparse
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree
 
+import truststore
+
 from .crs import CRS84_URI, normalize_crs
 from .geocode import USER_AGENT
 
@@ -34,16 +36,15 @@ def fetch_bytes(url: str, timeout: int = 25) -> bytes:
 
 
 def open_url_bytes(request: Request, timeout: int) -> bytes:
+    # Valida pelo sistema operativo, que sabe completar certificados enviados sem a cadeia toda.
+    context = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     try:
-        with urlopen(request, timeout=timeout) as response:
+        with urlopen(request, timeout=timeout, context=context) as response:
             return response.read()
-    except (ssl.SSLCertVerificationError, URLError) as exc:
-        reason = getattr(exc, "reason", exc)
-        if not isinstance(reason, ssl.SSLCertVerificationError):
-            raise
-        insecure_context = ssl._create_unverified_context()
-        with urlopen(request, timeout=timeout, context=insecure_context) as response:
-            return response.read()
+    except URLError as exc:
+        if isinstance(exc.reason, ssl.SSLCertVerificationError):
+            raise ValueError("O certificado de seguranca deste servico nao e valido. A ligacao foi recusada.") from exc
+        raise
 
 
 def load_json_file(path: Path) -> object:

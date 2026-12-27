@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import math
 import mimetypes
 import shutil
 import uuid
@@ -52,8 +53,25 @@ class FormField:
 class AppHandler(BaseHTTPRequestHandler):
     server_version = "OgcLocator/0.1"
 
+    def is_allowed(self) -> bool:
+        """Recusa pedidos feitos por outros sites abertos no navegador."""
+        host = (self.headers.get("Host") or "").lower()
+        if is_loopback(str(self.server.server_address[0])) and not is_loopback(host_name(host)):
+            return False
+        origin = self.headers.get("Origin")
+        if origin is not None and urlparse(origin).netloc.lower() != host:
+            return False
+        return self.headers.get("Sec-Fetch-Site") not in {"cross-site", "same-site"}
+
+    def refuse(self) -> None:
+        self.close_connection = True
+        self.send_json({"error": "Pedido recusado: so sao aceites pedidos desta pagina."}, HTTPStatus.FORBIDDEN)
+
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
+        if parsed.path.startswith(("/api/", "/downloads/")) and not self.is_allowed():
+            self.refuse()
+            return
         if parsed.path == "/api/locate":
             self.handle_locate(parsed.query)
             return
@@ -100,6 +118,9 @@ class AppHandler(BaseHTTPRequestHandler):
         self.serve_static(path)
 
     def do_POST(self) -> None:
+        if not self.is_allowed():
+            self.refuse()
+            return
         parsed = urlparse(self.path)
         if parsed.path == "/api/convert-geojson":
             self.handle_convert_geojson()
@@ -403,7 +424,7 @@ class AppHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def send_json(self, payload: dict[str, object], status: HTTPStatus = HTTPStatus.OK) -> None:
-        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        body = json.dumps(json_safe(payload), ensure_ascii=False, allow_nan=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
@@ -413,6 +434,30 @@ class AppHandler(BaseHTTPRequestHandler):
 
     def log_message(self, format: str, *args: object) -> None:
         return
+
+
+def host_name(host: str) -> str:
+    return urlparse(f"//{host}").hostname or ""
+
+
+def is_loopback(name: str) -> bool:
+    return name in {"127.0.0.1", "localhost", "::1"}
+
+
+def json_safe(value: object) -> object:
+    """Prepara valores de ficheiros (datas, NaN, numeros do numpy) para JSON valido."""
+    if isinstance(value, dict):
+        return {str(key): json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [json_safe(item) for item in value]
+    if hasattr(value, "item") and not isinstance(value, (str, bytes)):
+        value = value.item()
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if value is None or isinstance(value, (str, int)):
+        return value
+    text = str(value)
+    return None if text in {"NaT", "<NA>"} else text
 
 
 def first(params: dict[str, list[str]], key: str) -> str:
