@@ -8,6 +8,7 @@ from urllib.parse import parse_qs, urlencode, urljoin, urlparse
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree
 
+from .crs import CRS84_URI, normalize_crs
 from .geocode import USER_AGENT
 
 
@@ -52,7 +53,13 @@ def load_json_file(path: Path) -> object:
 def inspect_service_capabilities(url: str) -> dict[str, object]:
     capabilities_url = ensure_capabilities_url(url)
     xml_bytes = fetch_bytes(capabilities_url)
-    root = ElementTree.fromstring(xml_bytes)
+    try:
+        root = ElementTree.fromstring(xml_bytes)
+    except ElementTree.ParseError as exc:
+        raise ValueError(
+            "Este endereço não devolve um serviço WMS, WFS, WCS ou OGC API. "
+            "Se for um catálogo, pesquise o local com BBox e use «Procurar serviços para este local»."
+        ) from exc
     service_type = detect_capabilities_type(url, root)
 
     if service_type == "WMS":
@@ -1006,13 +1013,15 @@ def query_features_at_point(
         "bbox-crs": source_crs,
         "limit": str(limit),
     }
-    if output_crs:
-        params["crs"] = output_crs
+    accepted_crs = supported_output_crs(base, collection_id, output_crs)
+    if accepted_crs:
+        params["crs"] = accepted_crs
 
     url = f"{base}/collections/{collection_id}/items?{urlencode(params)}"
     payload = fetch_json(url)
     return {
         "request_url": url,
+        "output_crs": accepted_crs or CRS84_URI,
         "feature_count": len(payload.get("features", [])) if isinstance(payload.get("features"), list) else None,
         "response": payload,
     }
@@ -1032,16 +1041,27 @@ def query_features_by_bbox(
         "bbox-crs": bbox_crs,
         "limit": str(limit),
     }
-    if output_crs:
-        params["crs"] = output_crs
+    accepted_crs = supported_output_crs(base, collection_id, output_crs)
+    if accepted_crs:
+        params["crs"] = accepted_crs
 
     url = f"{base}/collections/{collection_id}/items?{urlencode(params)}"
     payload = fetch_json(url)
     return {
         "request_url": url,
+        "output_crs": accepted_crs or CRS84_URI,
         "feature_count": len(payload.get("features", [])) if isinstance(payload.get("features"), list) else None,
         "response": payload,
     }
+
+
+def supported_output_crs(base_url: str, collection_id: str, output_crs: str | None) -> str | None:
+    """Devolve o URI do CRS pedido, ou None se a colecao nao o disponibilizar."""
+    if not output_crs:
+        return None
+    requested = normalize_crs(output_crs)
+    supported = get_collection_crs(base_url, collection_id)["supported_crs"] or []
+    return requested if requested in supported or "#/crs" in supported else None
 
 
 def get_collection_crs(base_url: str, collection_id: str) -> dict[str, object]:

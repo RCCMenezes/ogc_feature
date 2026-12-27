@@ -128,6 +128,7 @@ ogcBboxSearch.addEventListener("click", async () => {
     return;
   }
 
+  activateTab("ogc");
   ogcBboxSearch.disabled = true;
   ogcPanel.innerHTML = `<p class="empty">A consultar a bbox no serviço de dados...</p>`;
   try {
@@ -147,6 +148,7 @@ ogcBboxSearch.addEventListener("click", async () => {
     ogcPanel.innerHTML = `
       <div class="candidate">
         <strong>${payload.feature_count ?? 0} feature(s) encontradas pela bbox</strong>
+        <span>Coordenadas devolvidas em ${escapeHtml(compactCrs(payload.output_crs))}</span>
         <span>Pedido: ${escapeHtml(payload.request_url)}</span>
       </div>
     `;
