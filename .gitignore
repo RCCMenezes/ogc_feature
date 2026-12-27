@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+dist/
+build/
+*.egg-info/
+ogc_locator_uploads/
+upload_test.csv
+upload_test.geojson
+enderecos_osm/
+.Rhistory

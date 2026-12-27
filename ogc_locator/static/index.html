@@ -1,0 +1,281 @@
+﻿<!doctype html>
+<html lang="pt">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Coordinate Locator</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="workspace">
+        <aside class="panel">
+          <div class="brand-row">
+            <div>
+              <p class="eyebrow">Coordinate Locator</p>
+              <h1>Conversor e localizador</h1>
+            </div>
+            <span class="status-dot" title="App local"></span>
+          </div>
+
+          <form id="locator-form" class="form-grid">
+            <label class="wide">
+              Local
+              <div class="inline-control">
+                <input id="place_query" name="place_query" type="text" placeholder="Lisboa, Portugal">
+                <button id="place-search" class="secondary-action" type="button">BBox</button>
+              </div>
+            </label>
+
+            <div id="place-bbox" class="bbox-output wide">Pesquise um local para obter a bbox.</div>
+
+            <label>
+              Coordenada X / longitude
+              <input id="x" name="x" type="number" step="any" value="-9.1393" required>
+            </label>
+            <label>
+              Coordenada Y / latitude
+              <input id="y" name="y" type="number" step="any" value="38.7223" required>
+            </label>
+
+            <label>
+              CRS de origem
+              <select id="source_crs" name="source_crs">
+                <option value="">Detetar automaticamente</option>
+                <option value="OGC:CRS84">CRS84 lon/lat</option>
+                <option value="EPSG:4326">EPSG:4326 WGS 84</option>
+                <option value="EPSG:3763">EPSG:3763 PT-TM06</option>
+                <option value="EPSG:3857">EPSG:3857 Web Mercator</option>
+                <option value="EPSG:25829">EPSG:25829 UTM 29N</option>
+                <option value="EPSG:25830">EPSG:25830 UTM 30N</option>
+                <option value="EPSG:2154">EPSG:2154 Lambert-93</option>
+                <option value="EPSG:3948">EPSG:3948 CC48</option>
+                <option value="EPSG:3949">EPSG:3949 CC49</option>
+              </select>
+            </label>
+
+            <label>
+              Converter para
+              <select id="target_crs" name="target_crs">
+                <option value="EPSG:4326">EPSG:4326 WGS 84</option>
+                <option value="OGC:CRS84">CRS84 lon/lat</option>
+                <option value="EPSG:3763">EPSG:3763 PT-TM06</option>
+                <option value="EPSG:3857">EPSG:3857 Web Mercator</option>
+                <option value="EPSG:25829">EPSG:25829 UTM 29N</option>
+                <option value="EPSG:25830">EPSG:25830 UTM 30N</option>
+                <option value="EPSG:2154">EPSG:2154 Lambert-93</option>
+                <option value="EPSG:3948">EPSG:3948 CC48</option>
+                <option value="EPSG:3949">EPSG:3949 CC49</option>
+              </select>
+            </label>
+
+            <datalist id="found-crs-options"></datalist>
+
+            <label class="wide">
+              Pais, cidade ou zona
+              <input id="context" name="context" type="text" placeholder="Portugal, Lisboa, Bretagne, Franca...">
+            </label>
+
+            <label class="wide">
+              Serviço de dados geoespaciais
+              <input id="ogc_base" name="ogc_base" type="url" value="https://demo.pygeoapi.io/master" placeholder="https://demo.pygeoapi.io/master">
+            </label>
+            <button id="inspect-service" class="secondary-action wide" type="button">
+              Ver conteúdo do serviço
+            </button>
+            <button id="europe-discovery" class="secondary-action wide" type="button">
+              Procurar serviços para este local
+            </button>
+            <button id="known-catalogs" class="secondary-action wide" type="button">
+              Catalogos conhecidos
+            </button>
+            <label>
+              Colecao
+              <input id="collection" name="collection" type="text" placeholder="lugares">
+            </label>
+            <label>
+              Limite
+              <input id="limit" name="limit" type="number" min="1" max="50" value="5">
+            </label>
+
+            <button id="ogc-bbox-search" class="secondary-action wide" type="button">
+              Consultar dados com a bbox do local
+            </button>
+
+            <label class="toggle-row wide">
+              <input id="geocode" name="geocode" type="checkbox" checked>
+              Procurar lugar por reverse geocoding
+            </label>
+
+            <button class="primary-action wide" type="submit">
+              <span>Localizar e converter</span>
+            </button>
+          </form>
+        </aside>
+
+        <section class="results">
+          <div id="map"></div>
+          <div class="result-grid">
+            <article class="metric">
+              <span>Sistema detetado</span>
+              <strong id="selected-crs">Aguardando coordenadas</strong>
+            </article>
+            <article class="metric">
+              <span>Coordenadas convertidas</span>
+              <strong id="converted">-</strong>
+            </article>
+            <article class="metric">
+              <span>Lugar</span>
+              <strong id="place">-</strong>
+            </article>
+          </div>
+          <div class="tabs">
+            <button class="tab is-active" data-tab="candidates" type="button">CRS provaveis</button>
+            <button class="tab" data-tab="data" type="button">Converter dados</button>
+            <button class="tab" data-tab="ogc" type="button">Serviços</button>
+            <button class="tab" data-tab="json" type="button">JSON</button>
+          </div>
+          <div id="tab-candidates" class="tab-panel is-active"></div>
+          <div id="tab-data" class="tab-panel data-converter">
+            <div class="preview-grid">
+              <div class="preview-pane">
+                <div class="preview-title">Antes</div>
+                <div id="before-map" class="preview-map"></div>
+              </div>
+              <div class="preview-pane">
+                <div class="preview-title">Depois</div>
+                <div id="after-map" class="preview-map"></div>
+              </div>
+            </div>
+
+            <div class="file-converter">
+              <label class="wide">
+                Upload vetorial
+                <input id="file-upload" type="file" accept=".gpkg,.zip,.geojson,.json,.kml,.gml,.shp">
+              </label>
+              <label>
+                Nome do output
+                <input id="file-output-name" type="text" value="dados_convertidos.gpkg">
+              </label>
+              <label>
+                CRS origem
+                <input id="file-source-crs" type="text" list="found-crs-options" placeholder="Auto pelo ficheiro; use so para forcar">
+              </label>
+              <label>
+                CRS destino
+                <input id="file-target-crs" type="text" list="found-crs-options" value="EPSG:4326">
+              </label>
+              <label>
+                Layer
+                <input id="file-layer" type="text" placeholder="Opcional para GPKG">
+              </label>
+              <label>
+                Layer saida
+                <input id="file-output-layer" type="text" placeholder="Opcional para GPKG">
+              </label>
+              <details class="wide">
+                <summary>Modo avancado: caminho local</summary>
+                <div class="advanced-grid">
+                  <label>
+                    Ficheiro de entrada
+                    <input id="file-input-path" type="text" placeholder="C:\dados\entrada.gpkg">
+                  </label>
+                  <label>
+                    Ficheiro de saida
+                    <input id="file-output-path" type="text" placeholder="C:\dados\saida.gpkg">
+                  </label>
+                </div>
+              </details>
+              <button id="convert-file" class="secondary-action wide" type="button">Converter upload vetorial</button>
+              <pre id="file-output" class="json-block wide"></pre>
+            </div>
+
+            <div class="csv-converter">
+              <label class="wide">
+                Upload CSV
+                <input id="csv-upload" type="file" accept=".csv,.txt">
+              </label>
+              <label>
+                Nome do output
+                <input id="csv-output-name" type="text" value="pontos_convertidos.csv">
+              </label>
+              <label>
+                Coluna X / longitude
+                <input id="csv-x-column" type="text" value="longitude">
+              </label>
+              <label>
+                Coluna Y / latitude
+                <input id="csv-y-column" type="text" value="latitude">
+              </label>
+              <label>
+                CRS origem
+                <input id="csv-source-crs" type="text" list="found-crs-options" placeholder="Indique se o CSV nao tiver CRS">
+              </label>
+              <label>
+                CRS destino
+                <input id="csv-target-crs" type="text" list="found-crs-options" value="EPSG:3763">
+              </label>
+              <details class="wide">
+                <summary>Modo avancado: caminho local</summary>
+                <div class="advanced-grid">
+                  <label>
+                    CSV de entrada
+                    <input id="csv-input-path" type="text" placeholder="C:\dados\pontos.csv">
+                  </label>
+                  <label>
+                    CSV de saida
+                    <input id="csv-output-path" type="text" placeholder="C:\dados\pontos_convertidos.csv">
+                  </label>
+                </div>
+              </details>
+              <button id="convert-csv" class="secondary-action wide" type="button">Converter CSV</button>
+              <pre id="csv-output" class="json-block wide"></pre>
+            </div>
+
+            <div class="data-toolbar">
+              <label>
+                Origem
+                <select id="data-source-crs">
+                  <option value="EPSG:4326">EPSG:4326 WGS 84</option>
+                  <option value="OGC:CRS84">CRS84 lon/lat</option>
+                  <option value="EPSG:3763">EPSG:3763 PT-TM06</option>
+                  <option value="EPSG:3857">EPSG:3857 Web Mercator</option>
+                  <option value="EPSG:25829">EPSG:25829 UTM 29N</option>
+                  <option value="EPSG:25830">EPSG:25830 UTM 30N</option>
+                  <option value="EPSG:2154">EPSG:2154 Lambert-93</option>
+                  <option value="EPSG:3948">EPSG:3948 CC48</option>
+                  <option value="EPSG:3949">EPSG:3949 CC49</option>
+                </select>
+              </label>
+              <label>
+                Destino
+                <select id="data-target-crs">
+                  <option value="EPSG:3763">EPSG:3763 PT-TM06</option>
+                  <option value="EPSG:4326">EPSG:4326 WGS 84</option>
+                  <option value="OGC:CRS84">CRS84 lon/lat</option>
+                  <option value="EPSG:3857">EPSG:3857 Web Mercator</option>
+                  <option value="EPSG:25829">EPSG:25829 UTM 29N</option>
+                  <option value="EPSG:25830">EPSG:25830 UTM 30N</option>
+                  <option value="EPSG:2154">EPSG:2154 Lambert-93</option>
+                  <option value="EPSG:3948">EPSG:3948 CC48</option>
+                  <option value="EPSG:3949">EPSG:3949 CC49</option>
+                </select>
+              </label>
+              <button id="convert-data" class="secondary-action" type="button">Converter GeoJSON</button>
+            </div>
+            <textarea id="geojson-input" spellcheck="false">{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"nome":"Lisboa"},"geometry":{"type":"Point","coordinates":[-9.1393,38.7223]}}]}</textarea>
+            <pre id="geojson-output" class="json-block"></pre>
+          </div>
+          <div id="tab-ogc" class="tab-panel"></div>
+          <pre id="tab-json" class="tab-panel json-block"></pre>
+        </section>
+      </section>
+    </main>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="/app.js"></script>
+  </body>
+</html>
+
+

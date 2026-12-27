@@ -1,0 +1,30 @@
+[project]
+name = "ogc-coordinate-locator"
+version = "0.1.0"
+description = "Detect, transform and locate planar or geographic coordinates using EPSG/OGC CRS identifiers."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+dependencies = [
+  "dash>=4.0",
+  "geopandas>=0.14",
+  "pycountry>=24.6",
+  "pyproj>=3.6",
+]
+
+[project.scripts]
+ogc-locator = "ogc_locator.cli:main"
+ogc-locator-web = "ogc_locator.web:main"
+ogc-list-services = "scripts.listar_servicos_por_pais:main"
+ogc-list-services-dash = "scripts.listar_servicos_dash:main"
+osm-addresses-dash = "scripts.extrair_enderecos_osm_dash:main"
+
+[tool.setuptools]
+packages = ["ogc_locator", "scripts"]
+
+[tool.setuptools.package-data]
+ogc_locator = ["static/*", "data/*"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
