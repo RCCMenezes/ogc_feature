@@ -1,6 +1,6 @@
 # OGC coordinate locator
 
-Protótipo para receber coordenadas planas ou geográficas, identificar o sistema de referência de coordenadas (CRS, do inglês *Coordinate Reference System*) provável, converter as coordenadas e procurar o lugar correspondente. Também consulta serviços geográficos que seguem os standards do OGC (Open Geospatial Consortium).
+Aplicação para receber coordenadas planas ou geográficas, identificar o sistema de referência de coordenadas (CRS, do inglês *Coordinate Reference System*) provável, converter as coordenadas e procurar o lugar correspondente. Também consulta serviços geográficos que seguem os standards do OGC (Open Geospatial Consortium).
 
 ![Localização de um ponto em Lisboa](docs/screens/01_localizar.png)
 
